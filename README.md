@@ -2,7 +2,16 @@
 
 A small, open-source performance monitor for Apple Silicon Macs. It lives in the menu bar.
 
+<p align="center">
+  <img src="docs/screenshots/menubar.png" alt="Pulse menu bar items: CPU 27%, RAM 81%, temperature 48°, GPU 10%" width="580">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/hover-ram.png" alt="Hover card for RAM showing total, used and available memory with a usage bar" width="366">
+</p>
+
 - **Menu bar:** each reading is its own item, side by side: CPU %, RAM, CPU temperature, GPU % and more. You turn each one on or off and choose the order.
+- **Hover cards:** rest the pointer on any item to see its details, such as total, used and available memory for RAM.
 - **Dropdown:** click any item to see cards with mini graphs and the top processes. Each process has a quit button.
 - **Dashboard:** history charts for the last 10 minutes, per-core bars, memory breakdown, every temperature sensor, fans, power, battery, network and disk.
 
