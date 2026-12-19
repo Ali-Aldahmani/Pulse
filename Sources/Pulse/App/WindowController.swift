@@ -20,7 +20,10 @@ final class WindowController: NSObject, NSWindowDelegate {
     func showDashboard() {
         if dashboard == nil {
             let host = NSHostingController(rootView: DashboardView(store: store, prefs: prefs))
+            // Let SwiftUI's .toolbar and navigation title reach this AppKit window.
+            host.sceneBridgingOptions = [.toolbars, .title]
             let w = NSWindow(contentViewController: host)
+            w.toolbarStyle = .unified
             w.title = "Pulse"
             w.styleMask.insert([.resizable, .fullSizeContentView])
             w.setContentSize(NSSize(width: 960, height: 640))
@@ -93,6 +96,9 @@ final class WindowController: NSObject, NSWindowDelegate {
                             try? png.write(to: folder.appendingPathComponent("snapshot-memory-\(dark ? "dark" : "light").png"))
                         }
                     }
+                }
+                if let w = dashboard {
+                    print("dashboard title='\(w.title)' toolbar items=\(w.toolbar?.items.map { $0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label } ?? [])")
                 }
                 dashboard?.close()
                 showSettings()
