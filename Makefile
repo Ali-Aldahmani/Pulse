@@ -1,4 +1,4 @@
-.PHONY: build run test dmg benchmark icon clean
+.PHONY: build run test dmg benchmark clean
 
 build:
 	Scripts/bundle.sh
@@ -16,9 +16,6 @@ dmg: build
 benchmark:
 	swift build -c release --arch arm64
 	$$(swift build -c release --arch arm64 --show-bin-path)/Pulse --benchmark 30
-
-icon:
-	swift Scripts/make-icon.swift Support/AppIcon.icns
 
 clean:
 	rm -rf build .build
