@@ -46,9 +46,21 @@ final class WindowController: NSObject, NSWindowDelegate {
 
     func showSettings() {
         if settings == nil {
-            let host = NSHostingController(rootView: SettingsView(prefs: prefs))
-            let w = NSWindow(contentViewController: host)
-            w.title = "Pulse Settings"
+            // Toolbar tabs, like the system's own Settings windows. Each pane sizes itself.
+            let tabs = NSTabViewController()
+            tabs.tabStyle = .toolbar
+            for (title, symbol, view) in [("Readings", "chart.bar.xaxis", AnyView(ReadingsSettings(prefs: prefs))),
+                                          ("General", "gearshape", AnyView(GeneralSettings(prefs: prefs)))] {
+                let host = NSHostingController(rootView: view)
+                host.sizingOptions = .preferredContentSize
+                host.title = title
+                let item = NSTabViewItem(viewController: host)
+                item.label = title
+                item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+                tabs.addTabViewItem(item)
+            }
+            let w = NSWindow(contentViewController: tabs)
+            w.toolbarStyle = .preference
             w.styleMask.remove(.resizable)
             w.isReleasedWhenClosed = false
             w.delegate = self
@@ -85,6 +97,10 @@ final class WindowController: NSObject, NSWindowDelegate {
                 dashboard?.close()
                 showSettings()
                 Previews.after(1) {
+                    if let w = self.settings {
+                        let screen = w.screen?.visibleFrame ?? .zero
+                        print("settings frame height=\(Int(w.frame.height)) title='\(w.title)' toolbar items=\(w.toolbar?.items.map(\.label) ?? []); screen visible height=\(Int(screen.height))")
+                    }
                     if let v = self.settings?.contentView { Previews.save(v, "settings") }
                     self.settings?.close()
                     next()

@@ -20,9 +20,10 @@ struct Sparkline: View {
                         p.addLine(to: CGPoint(x: pts[pts.count - 1].x, y: geo.size.height))
                         p.closeSubpath()
                     }
-                    .fill(color.opacity(0.15))
+                    .fill(LinearGradient(colors: [color.opacity(0.35), color.opacity(0)],
+                                         startPoint: .top, endPoint: .bottom))
                     Path { p in p.addLines(pts) }
-                        .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+                        .stroke(color, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
                 }
             }
         }
@@ -44,35 +45,46 @@ struct ReadingCard: View {
     let snapshot: Snapshot
     let history: History
     let presenter: Presenter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let level = presenter.level(reading, snapshot)
         let (values, range) = presenter.series(reading, history)
-        VStack(alignment: .leading, spacing: 3) {
+        let value = presenter.value(reading, snapshot)
+        // Pressure is a state: green when normal, like the hover card.
+        let valueColor = reading == .pressure ? (snapshot.memory?.pressure.color ?? .primary) : level.color
+        VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 5) {
-                Image(systemName: reading.symbol)
-                Text(reading.title)
+                Circle().fill(reading.tint).frame(width: 7, height: 7)
+                Text(reading.title).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .font(.caption)
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(.secondary)
-            Text(presenter.value(reading, snapshot))
-                .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
-                .foregroundStyle(level.color)
+            Text(value)
+                .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(valueColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                // Fixed height: a long value that shrinks to fit must not make its card shorter.
+                .frame(height: 27, alignment: .leading)
+                .contentTransition(.numericText())
+                .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: value)
             Text(presenter.detail(reading, snapshot))
-                .font(.caption2)
+                .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Sparkline(values: values,
                       range: range ?? .auto(values, fromZero: reading != .cpuTemp),
-                      color: level.accent)
-                .frame(height: 22)
+                      color: level == .normal ? reading.tint : level.color)
+                .frame(height: 20)
+                .padding(.top, 3)
+                .accessibilityHidden(true)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -212,7 +224,7 @@ struct ProcessListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Top Processes").font(.caption).foregroundStyle(.secondary)
+                Text("Top processes").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Picker("", selection: $byMemory) {
                     Text("CPU").tag(false)
@@ -227,9 +239,12 @@ struct ProcessListView: View {
             if rows.isEmpty {
                 Text("Loading…").font(.caption).foregroundStyle(.secondary)
             }
-            ForEach(rows) { row in
-                ProcessRowView(row: row, measured: list?.measured ?? false)
+            VStack(spacing: 0) {
+                ForEach(rows) { row in
+                    ProcessRowView(row: row, measured: list?.measured ?? false)
+                }
             }
+            .padding(.horizontal, -6)
         }
     }
 }
@@ -260,9 +275,13 @@ struct ProcessRowView: View {
             }
             .buttonStyle(.borderless)
             .help("Quit \(row.name)")
-            .opacity(hovering ? 1 : 0.25)
+            .opacity(hovering ? 1 : 0)
         }
-        .font(.callout)
+        .font(.body)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(hovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
+                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
     }

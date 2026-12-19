@@ -32,6 +32,51 @@ enum Level {
 
     static func percent(_ v: Double) -> Level { v >= 85 ? .critical : v >= 60 ? .warning : .normal }
     static func temperature(_ c: Double) -> Level { c >= 95 ? .critical : c >= 80 ? .warning : .normal }
+
+    /// Word for the level in a hover card, or nil where a level word would say nothing useful.
+    func word(for r: Reading) -> String? {
+        switch r {
+        case .cpu, .gpu, .memory:
+            switch self { case .normal: "Normal"; case .warning: "Elevated"; case .critical: "High" }
+        case .cpuTemp:
+            switch self { case .normal: "Normal"; case .warning: "Warm"; case .critical: "Hot" }
+        case .battery:
+            switch self { case .normal: nil; case .warning: "Low"; case .critical: "Very low" }
+        case .fan:
+            self == .normal ? nil : "Running hot"
+        default:
+            nil
+        }
+    }
+}
+
+extension Reading {
+    /// Each reading's own quiet color. Orange and red are kept for warnings.
+    var tint: Color {
+        switch self {
+        case .cpu: .blue
+        case .memory, .pressure, .swap: .cyan
+        case .cpuTemp: .orange
+        case .gpu: .purple
+        case .power: .yellow
+        case .fan: .gray
+        case .battery: .green
+        case .network: .mint
+        case .disk: .teal
+        case .processes: .gray
+        }
+    }
+}
+
+extension MemoryPressure {
+    /// Pressure is a state, not a load, so normal is shown green.
+    var color: Color {
+        switch self {
+        case .normal: .green
+        case .warning: .orange
+        case .critical: .red
+        }
+    }
 }
 
 /// Turns a snapshot into the text shown for each reading.

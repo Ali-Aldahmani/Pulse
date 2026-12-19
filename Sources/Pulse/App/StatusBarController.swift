@@ -19,7 +19,8 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private var lastText: [Reading: String] = [:]
     private var lastColor: [Reading: NSColor?] = [:]
     private var popover: NSPopover?
-    private var hoverPopover: NSPopover?
+    private var hoverPanel: HoverPanel?
+    private var hoverHost: HoverHostingView?
     private var hoverButton: NSStatusBarButton?
     private var hoverDelay: DispatchWorkItem?
     private var hoverCloseDelay: DispatchWorkItem?
@@ -131,6 +132,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
             let w = width(for: text, style: e.setting.style)
             if abs(e.item.length - w) >= 1 { e.item.length = w }
         }
+        refitHover()
     }
 
     /// Small template image, so it follows the menu bar's light/dark appearance.
@@ -173,6 +175,10 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         guard let first = entries.first?.item.button else { return next() }
         togglePopover(first)
         Previews.after(1.5) {
+            if let w = self.popover?.contentViewController?.view.window {
+                let screen = w.screen?.visibleFrame ?? .zero
+                print("dropdown frame y=\(Int(w.frame.minY))...\(Int(w.frame.maxY)) height=\(Int(w.frame.height)); screen visible y=\(Int(screen.minY))...\(Int(screen.maxY))")
+            }
             Previews.render(PopoverView(store: self.store, prefs: self.prefs, openDashboard: {}, openSettings: {}),
                             "dropdown", width: 380, dark: false)
             self.popover?.performClose(nil)
@@ -244,26 +250,74 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
     private func showHover(_ r: Reading, on button: NSStatusBarButton) {
         guard popover?.isShown != true else { return }
-        closeHover()
+        // Moving from one item to the next slides the open card instead of reopening it.
+        let sliding = hoverPanel?.isVisible == true
+        if !sliding { closeHover() }
+        hoverButton?.highlight(false)
+
         let state = HoverCardState(canSnapshot: cardStaysOpen(r))
-        let p = NSPopover()
-        p.behavior = .applicationDefined
-        p.animates = true
-        let host = NSHostingController(rootView: ReadingHoverView(reading: r, store: store, prefs: prefs, state: state))
-        host.sizingOptions = .preferredContentSize
-        p.contentViewController = host
-        p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        if cardStaysOpen(r) {
-            host.view.addTrackingArea(NSTrackingArea(rect: .zero,
-                                                     options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                                     owner: self, userInfo: ["card": r.rawValue]))
+        let root = AnyView(ReadingHoverView(reading: r, store: store, prefs: prefs, state: state))
+        let panel = hoverPanel ?? HoverPanel()
+        let host: HoverHostingView
+        if let existing = hoverHost {
+            existing.rootView = root
+            host = existing
+        } else {
+            host = HoverHostingView(rootView: root)
+            panel.contentView = host
+            if cardStaysOpen(r) {
+                host.addTrackingArea(NSTrackingArea(rect: .zero,
+                                                    options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                                    owner: self, userInfo: ["card": true]))
+            }
         }
+
+        let frame = hoverFrame(size: host.fittingSize, under: button)
+        if sliding && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.28
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+                panel.animator().setFrame(frame, display: true)
+            }
+        } else {
+            panel.setFrame(frame, display: true)
+        }
+        if !sliding {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.12
+                panel.animator().alphaValue = 1
+            }
+        }
+        panel.invalidateShadow()
+
         button.highlight(true)
-        hoverPopover = p
+        hoverPanel = panel
+        hoverHost = host
         hoverButton = button
         hoverState = state
         hoverShownFor = r
         store.hoverReading = r
+    }
+
+    /// Centered under the item, a few points below the menu bar, kept on screen.
+    private func hoverFrame(size: NSSize, under button: NSStatusBarButton) -> NSRect {
+        guard let window = button.window else { return NSRect(origin: .zero, size: size) }
+        let item = window.convertToScreen(button.convert(button.bounds, to: nil))
+        let screen = (window.screen ?? NSScreen.main)?.visibleFrame ?? item
+        let x = min(max(item.midX - size.width / 2, screen.minX + 8), screen.maxX - size.width - 8)
+        let y = item.minY - 6 - size.height
+        return NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height)
+    }
+
+    /// Follows the card's height when its rows change, keeping its top edge in place.
+    private func refitHover() {
+        guard let panel = hoverPanel, panel.isVisible, let host = hoverHost, let button = hoverButton else { return }
+        let size = host.fittingSize
+        guard abs(size.height - panel.frame.height) >= 1 || abs(size.width - panel.frame.width) >= 1 else { return }
+        panel.setFrame(hoverFrame(size: size, under: button), display: true)
+        panel.invalidateShadow()
     }
 
     private func closeHover() {
@@ -273,10 +327,11 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         hoverCloseDelay = nil
         hoverButton?.highlight(false)
         hoverButton = nil
-        hoverPopover?.close()
+        hoverPanel?.orderOut(nil)
         // Drop the views while hidden.
-        hoverPopover?.contentViewController = nil
-        hoverPopover = nil
+        hoverPanel?.contentView = nil
+        hoverPanel = nil
+        hoverHost = nil
         hoverState = nil
         hoverShownFor = nil
         pointerOnCard = false
@@ -298,7 +353,9 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         let root = PopoverView(
             store: store, prefs: prefs,
             openDashboard: { [weak self] in self?.popover?.performClose(nil); self?.windows.showDashboard() },
-            openSettings: { [weak self] in self?.popover?.performClose(nil); self?.windows.showSettings() }
+            openSettings: { [weak self] in self?.popover?.performClose(nil); self?.windows.showSettings() },
+            // Space between the menu bar and the Dock, less a margin for the arrow and edges.
+            maxHeight: ((sender.window?.screen ?? NSScreen.main)?.visibleFrame.height ?? 800) - 30
         )
         let host = NSHostingController(rootView: root)
         host.sizingOptions = .preferredContentSize

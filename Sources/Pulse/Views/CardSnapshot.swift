@@ -31,7 +31,7 @@ final class HoverCardState {
 @MainActor
 enum CardSnapshot {
     static func image(_ card: HoverCard, dark: Bool, scale: CGFloat) -> NSBitmapImageRep? {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: HoverGlass<EmptyView>.cornerRadius, style: .continuous)
         let content = card
             .background(dark ? Color(red: 0.16, green: 0.16, blue: 0.17) : Color(red: 0.97, green: 0.97, blue: 0.98), in: shape)
             .overlay(shape.strokeBorder(Color.primary.opacity(dark ? 0.14 : 0.08), lineWidth: 1))
