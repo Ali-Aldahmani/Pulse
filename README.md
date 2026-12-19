@@ -12,7 +12,7 @@
 A small, open-source performance monitor for Apple Silicon Macs. It lives in the menu bar.
 
 <p align="center">
-  <img src="docs/screenshots/menubar.png" alt="Pulse menu bar items: CPU 27%, RAM 81%, temperature 48°, GPU 10%" width="580">
+  <img src="docs/screenshots/menubar.png" alt="Pulse menu bar items: CPU 6%, RAM 79%, temperature 45°, GPU 0%" width="492">
 </p>
 
 <p align="center">
