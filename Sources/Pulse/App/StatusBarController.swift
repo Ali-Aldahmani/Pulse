@@ -19,6 +19,9 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private var lastText: [Reading: String] = [:]
     private var lastColor: [Reading: NSColor?] = [:]
     private var popover: NSPopover?
+    private var hoverPopover: NSPopover?
+    private var hoverButton: NSStatusBarButton?
+    private var hoverDelay: DispatchWorkItem?
     private var builtFrom: [ReadingSetting] = []
     private var builtFahrenheit = false
     private var builtMemoryPercent = true
@@ -41,6 +44,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         builtMemoryPercent = prefs.memoryAsPercent
 
         popover?.performClose(nil)
+        closeHover()
         for e in entries { NSStatusBar.system.removeStatusItem(e.item) }
         entries.removeAll()
         lastText.removeAll()
@@ -70,6 +74,12 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
                     .withSymbolConfiguration(config)
             }
             item.button?.imagePosition = .imageLeading
+            if let b = item.button, hasHoverCard(setting.reading) {
+                b.toolTip = nil   // the card replaces the tooltip
+                b.addTrackingArea(NSTrackingArea(rect: .zero,
+                                                 options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                                 owner: self, userInfo: ["reading": setting.reading.rawValue]))
+            }
             entries.insert(Entry(setting: setting, item: item), at: 0)
         }
         update(store.snapshot)
@@ -164,9 +174,65 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         }
     }
 
+    // MARK: Hover card
+
+    private func hasHoverCard(_ r: Reading) -> Bool {
+        r.supportsMenuBar
+    }
+
+    @objc(mouseEntered:) func mouseEntered(with event: NSEvent) {
+        guard let raw = event.trackingArea?.userInfo?["reading"] as? String,
+              let r = Reading(rawValue: raw), hasHoverCard(r),
+              let button = entries.first(where: { $0.setting.reading == r })?.item.button,
+              popover?.isShown != true else { return }
+        hoverDelay?.cancel()
+        // A short pause so sweeping the pointer across the menu bar doesn't flash it.
+        let work = DispatchWorkItem { [weak self, weak button] in
+            MainActor.assumeIsolated {
+                guard let self, let button else { return }
+                self.showHover(r, on: button)
+            }
+        }
+        hoverDelay = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
+
+    @objc(mouseExited:) func mouseExited(with event: NSEvent) {
+        closeHover()
+    }
+
+    private func showHover(_ r: Reading, on button: NSStatusBarButton) {
+        guard popover?.isShown != true else { return }
+        closeHover()
+        let p = NSPopover()
+        p.behavior = .applicationDefined
+        p.animates = true
+        let host = NSHostingController(rootView: ReadingHoverView(reading: r, store: store, prefs: prefs))
+        host.sizingOptions = .preferredContentSize
+        p.contentViewController = host
+        p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        button.highlight(true)
+        hoverPopover = p
+        hoverButton = button
+        store.hoverReading = r
+    }
+
+    private func closeHover() {
+        hoverDelay?.cancel()
+        hoverDelay = nil
+        hoverButton?.highlight(false)
+        hoverButton = nil
+        hoverPopover?.close()
+        // Drop the views while hidden.
+        hoverPopover?.contentViewController = nil
+        hoverPopover = nil
+        store.hoverReading = nil
+    }
+
     // MARK: Dropdown
 
     @objc private func togglePopover(_ sender: NSStatusBarButton) {
+        closeHover()
         if let p = popover, p.isShown {
             p.performClose(nil)
             return

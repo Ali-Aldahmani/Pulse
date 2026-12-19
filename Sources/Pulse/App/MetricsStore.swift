@@ -48,6 +48,8 @@ final class MetricsStore {
     var dropdownOpen = false { didSet { if dropdownOpen != oldValue { pushOptions() } } }
     var dashboardVisible = false { didSet { if dashboardVisible != oldValue { pushOptions() } } }
     var dashboardPage: DashboardPage = .overview { didSet { if dashboardPage != oldValue { pushOptions() } } }
+    /// The menu bar item whose hover card is showing.
+    var hoverReading: Reading? { didSet { if hoverReading != oldValue { pushOptions() } } }
 
     /// The menu bar items update from here, without SwiftUI observation.
     @ObservationIgnored var onTick: ((Snapshot) -> Void)?
@@ -87,7 +89,7 @@ final class MetricsStore {
             demand: demand,
             includeSensorNames: dashboardVisible && dashboardPage == .sensors,
             processLimit: dashboardVisible && dashboardPage == .processes ? 40 : (dashboardVisible ? 8 : 5),
-            detailedPower: dropdownOpen || dashboardVisible
+            detailedPower: dropdownOpen || dashboardVisible || hoverReading == .power
         )
         var interval = prefs.refreshInterval
         if ProcessInfo.processInfo.isLowPowerModeEnabled { interval = max(interval, 3) }

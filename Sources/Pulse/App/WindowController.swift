@@ -1,4 +1,5 @@
 import AppKit
+import PulseCore
 import SwiftUI
 
 /// Dashboard and Settings windows. Their views exist only while the window is open,
@@ -62,6 +63,12 @@ final class WindowController: NSObject, NSWindowDelegate {
         var remaining = pages
         func step() {
             guard let page = remaining.first else {
+                // The dashboard samples everything, so every hover card has data now.
+                for r in Reading.allCases {
+                    if let card = HoverCard.make(r, store.snapshot, prefs: prefs) {
+                        Previews.render(card, "hover-\(r.rawValue)", width: 270, dark: true)
+                    }
+                }
                 dashboard?.close()
                 showSettings()
                 Previews.after(1) {
