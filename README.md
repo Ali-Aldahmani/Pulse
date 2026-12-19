@@ -87,6 +87,7 @@ Needs the Xcode command line tools (Swift 5.10+). No other dependencies.
 make run        # build build/Pulse.app and open it
 make test       # unit tests
 make dmg        # build/Pulse-<version>.dmg (ad-hoc signed)
+make icon       # redraw Support/AppIcon.icns from Scripts/draw-icon.swift
 ```
 
 For a signed, notarized DMG:
@@ -105,7 +106,7 @@ SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=my-p
 Sources/CPulse/      C readers: IOHID temperatures, SMC, IOReport energy, network counters, processes
 Sources/PulseCore/   Samplers, models, history ring buffers, formatting (unit-tested)
 Sources/Pulse/       The app: status items, dropdown, dashboard, settings
-Scripts/             bundle.sh, make-dmg.sh
+Scripts/             bundle.sh, make-dmg.sh, make-icon.sh (+ draw-icon.swift)
 ```
 
 ## Notes
