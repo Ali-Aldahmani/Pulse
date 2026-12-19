@@ -23,6 +23,15 @@ struct HoverCard: View {
     let level: Level
     let rows: [Row]
     var bar: Bar? = nil
+    /// Optional small button after the badge (the screenshot camera). Never drawn in screenshots.
+    var action: HeaderAction? = nil
+
+    struct HeaderAction {
+        let symbol: String
+        var tint: Color? = nil
+        let help: String
+        let perform: () -> Void
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -33,6 +42,7 @@ struct HoverCard: View {
                 Text(title)
                     .font(.system(size: 17, weight: .bold))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Spacer(minLength: 12)
                 Text(badge)
                     .font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
@@ -41,7 +51,23 @@ struct HoverCard: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 3)
                     .background(level.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 7))
+                    .fixedSize()
+                    .layoutPriority(1)
+                if let action {
+                    Button(action: action.perform) {
+                        Image(systemName: action.symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(action.tint ?? .secondary)
+                            .frame(width: 26, height: 26)
+                            .background(.quaternary, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(action.help)
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
             }
+            .animation(.easeOut(duration: 0.15), value: action?.symbol)
 
             Divider()
 
@@ -80,7 +106,7 @@ struct HoverCard: View {
             }
         }
         .padding(14)
-        .frame(width: 270)
+        .frame(width: 290)
     }
 }
 
@@ -225,12 +251,25 @@ struct ReadingHoverView: View {
     let reading: Reading
     let store: MetricsStore
     let prefs: Preferences
+    var state: HoverCardState? = nil
 
     var body: some View {
-        if let card = HoverCard.make(reading, store.snapshot, prefs: prefs) {
-            card
+        content
+    }
+
+    private var content: AnyView {
+        if var card = HoverCard.make(reading, store.snapshot, prefs: prefs) {
+            if let state, state.canSnapshot, state.pointerInside || state.saved {
+                let plain = card
+                card.action = HoverCard.HeaderAction(
+                    symbol: state.saved ? "checkmark" : "camera",
+                    tint: state.saved ? .green : nil,
+                    help: "Save a screenshot of this card and copy it",
+                    perform: { state.snapshot(plain) })
+            }
+            return AnyView(card)
         } else {
-            ProgressView().padding(20).frame(width: 270)
+            return AnyView(ProgressView().padding(20).frame(width: 290))
         }
     }
 }

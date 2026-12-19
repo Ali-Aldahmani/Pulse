@@ -22,6 +22,11 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     private var hoverPopover: NSPopover?
     private var hoverButton: NSStatusBarButton?
     private var hoverDelay: DispatchWorkItem?
+    private var hoverCloseDelay: DispatchWorkItem?
+    private var hoverState: HoverCardState?
+    private var hoverShownFor: Reading?
+    private var pointerOnItem = false
+    private var pointerOnCard = false
     private var builtFrom: [ReadingSetting] = []
     private var builtFahrenheit = false
     private var builtMemoryPercent = true
@@ -45,6 +50,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
 
         popover?.performClose(nil)
         closeHover()
+        pointerOnItem = false
         for e in entries { NSStatusBar.system.removeStatusItem(e.item) }
         entries.removeAll()
         lastText.removeAll()
@@ -180,11 +186,24 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
         r.supportsMenuBar
     }
 
+    /// Cards you can move the pointer onto (and screenshot).
+    private func cardStaysOpen(_ r: Reading) -> Bool { hasHoverCard(r) }
+
     @objc(mouseEntered:) func mouseEntered(with event: NSEvent) {
-        guard let raw = event.trackingArea?.userInfo?["reading"] as? String,
+        let info = event.trackingArea?.userInfo
+        if info?["card"] != nil {
+            pointerOnCard = true
+            hoverCloseDelay?.cancel()
+            hoverState?.pointerInside = true
+            return
+        }
+        guard let raw = info?["reading"] as? String,
               let r = Reading(rawValue: raw), hasHoverCard(r),
               let button = entries.first(where: { $0.setting.reading == r })?.item.button,
               popover?.isShown != true else { return }
+        pointerOnItem = true
+        hoverCloseDelay?.cancel()
+        if hoverShownFor == r { return }   // came back from the card to its own item
         hoverDelay?.cancel()
         // A short pause so sweeping the pointer across the menu bar doesn't flash it.
         let work = DispatchWorkItem { [weak self, weak button] in
@@ -198,34 +217,69 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     }
 
     @objc(mouseExited:) func mouseExited(with event: NSEvent) {
-        closeHover()
+        if event.trackingArea?.userInfo?["card"] != nil {
+            pointerOnCard = false
+            hoverState?.pointerInside = false
+        } else {
+            pointerOnItem = false
+            hoverDelay?.cancel()
+            hoverDelay = nil
+        }
+        closeHoverSoon()
+    }
+
+    /// Cards you can move onto get a short grace period to cross the gap from the item.
+    private func closeHoverSoon() {
+        guard let r = hoverShownFor, cardStaysOpen(r) else { return closeHover() }
+        hoverCloseDelay?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.pointerOnItem, !self.pointerOnCard else { return }
+                self.closeHover()
+            }
+        }
+        hoverCloseDelay = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
 
     private func showHover(_ r: Reading, on button: NSStatusBarButton) {
         guard popover?.isShown != true else { return }
         closeHover()
+        let state = HoverCardState(canSnapshot: cardStaysOpen(r))
         let p = NSPopover()
         p.behavior = .applicationDefined
         p.animates = true
-        let host = NSHostingController(rootView: ReadingHoverView(reading: r, store: store, prefs: prefs))
+        let host = NSHostingController(rootView: ReadingHoverView(reading: r, store: store, prefs: prefs, state: state))
         host.sizingOptions = .preferredContentSize
         p.contentViewController = host
         p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        if cardStaysOpen(r) {
+            host.view.addTrackingArea(NSTrackingArea(rect: .zero,
+                                                     options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                                     owner: self, userInfo: ["card": r.rawValue]))
+        }
         button.highlight(true)
         hoverPopover = p
         hoverButton = button
+        hoverState = state
+        hoverShownFor = r
         store.hoverReading = r
     }
 
     private func closeHover() {
         hoverDelay?.cancel()
         hoverDelay = nil
+        hoverCloseDelay?.cancel()
+        hoverCloseDelay = nil
         hoverButton?.highlight(false)
         hoverButton = nil
         hoverPopover?.close()
         // Drop the views while hidden.
         hoverPopover?.contentViewController = nil
         hoverPopover = nil
+        hoverState = nil
+        hoverShownFor = nil
+        pointerOnCard = false
         store.hoverReading = nil
     }
 

@@ -66,7 +66,20 @@ final class WindowController: NSObject, NSWindowDelegate {
                 // The dashboard samples everything, so every hover card has data now.
                 for r in Reading.allCases {
                     if let card = HoverCard.make(r, store.snapshot, prefs: prefs) {
-                        Previews.render(card, "hover-\(r.rawValue)", width: 270, dark: true)
+                        Previews.render(card, "hover-\(r.rawValue)", width: 290, dark: true)
+                    }
+                }
+                // Each card with its screenshot button showing, and what the button saves for RAM.
+                for r in Reading.allCases {
+                    guard var card = HoverCard.make(r, store.snapshot, prefs: prefs) else { continue }
+                    card.action = HoverCard.HeaderAction(symbol: "camera", help: "", perform: {})
+                    Previews.render(card, "hover-\(r.rawValue)-camera", width: 290, dark: true)
+                }
+                if let card = HoverCard.make(.memory, store.snapshot, prefs: prefs), let folder = Previews.folder {
+                    for dark in [true, false] {
+                        if let png = CardSnapshot.image(card, dark: dark, scale: 2)?.representation(using: .png, properties: [:]) {
+                            try? png.write(to: folder.appendingPathComponent("snapshot-memory-\(dark ? "dark" : "light").png"))
+                        }
                     }
                 }
                 dashboard?.close()
