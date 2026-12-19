@@ -1,4 +1,6 @@
-# Pulse
+<h1 align="center">
+  <img src="docs/logo.gif" alt="Pulse: Feel the heartbeat of your Mac. Lightweight. Real-time. Native." width="280">
+</h1>
 
 A small, open-source performance monitor for Apple Silicon Macs. It lives in the menu bar.
 
@@ -49,6 +51,25 @@ Measure it yourself:
 ```bash
 make benchmark      # times every sampler for 30 s and prints the values it read
 ```
+
+## Tech used
+
+<table align="center">
+  <tr>
+    <td align="center" width="200">
+      <img src="docs/tech/swift.gif" alt="Swift logo" width="110"><br>
+      <b>Swift</b><br>
+      <sub>SwiftUI, AppKit and Swift Charts for the app; samplers, models and tests</sub>
+    </td>
+    <td align="center" width="200">
+      <img src="docs/tech/c.gif" alt="C logo" width="110"><br>
+      <b>C</b><br>
+      <sub>Low-level readers: SMC, IOHID sensors, IOReport power, network and process stats</sub>
+    </td>
+  </tr>
+</table>
+
+Built with Swift Package Manager, with no third-party dependencies.
 
 ## Install
 
