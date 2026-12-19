@@ -1,0 +1,104 @@
+import AppKit
+import SwiftUI
+
+/// Dashboard and Settings windows. Their views exist only while the window is open,
+/// and the Dock icon shows only while one of them is open.
+@MainActor
+final class WindowController: NSObject, NSWindowDelegate {
+    private let store: MetricsStore
+    private let prefs: Preferences
+    private var dashboard: NSWindow?
+    private var settings: NSWindow?
+    private var occlusionObserver: NSObjectProtocol?
+
+    init(store: MetricsStore, prefs: Preferences) {
+        self.store = store
+        self.prefs = prefs
+    }
+
+    func showDashboard() {
+        if dashboard == nil {
+            let host = NSHostingController(rootView: DashboardView(store: store, prefs: prefs))
+            let w = NSWindow(contentViewController: host)
+            w.title = "Pulse"
+            w.styleMask.insert([.resizable, .fullSizeContentView])
+            w.setContentSize(NSSize(width: 960, height: 640))
+            w.contentMinSize = NSSize(width: 760, height: 480)
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.setFrameAutosaveName("PulseDashboard")
+            if !w.setFrameUsingName("PulseDashboard") { w.center() }
+            // Sample for the dashboard only while some of it is actually on screen.
+            occlusionObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let w = self.dashboard else { return }
+                    self.store.dashboardVisible = w.occlusionState.contains(.visible)
+                }
+            }
+            dashboard = w
+        }
+        store.dashboardVisible = true
+        present(dashboard!)
+    }
+
+    func showSettings() {
+        if settings == nil {
+            let host = NSHostingController(rootView: SettingsView(prefs: prefs))
+            let w = NSWindow(contentViewController: host)
+            w.title = "Pulse Settings"
+            w.styleMask.remove(.resizable)
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.center()
+            settings = w
+        }
+        present(settings!)
+    }
+
+    func savePreviews(pages: [DashboardPage], then next: @escaping @MainActor () -> Void) {
+        showDashboard()
+        var remaining = pages
+        func step() {
+            guard let page = remaining.first else {
+                dashboard?.close()
+                showSettings()
+                Previews.after(1) {
+                    if let v = self.settings?.contentView { Previews.save(v, "settings") }
+                    self.settings?.close()
+                    next()
+                }
+                return
+            }
+            remaining.removeFirst()
+            store.dashboardPage = page
+            Previews.after(2.5) {
+                Previews.render(DashboardPageView(page: page, store: self.store, prefs: self.prefs),
+                                "dashboard-\(page.rawValue)", width: 760, dark: page != .overview)
+                step()
+            }
+        }
+        Previews.after(1) { step() }
+    }
+
+    private func present(_ w: NSWindow) {
+        NSApp.setActivationPolicy(.regular)
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let w = notification.object as? NSWindow else { return }
+        if w === dashboard {
+            if let o = occlusionObserver { NotificationCenter.default.removeObserver(o) }
+            occlusionObserver = nil
+            store.dashboardVisible = false
+            DispatchQueue.main.async { [weak self] in self?.dashboard = nil }
+        } else if w === settings {
+            DispatchQueue.main.async { [weak self] in self?.settings = nil }
+        }
+        let otherOpen = [dashboard, settings].contains { $0 != nil && $0 !== w && $0!.isVisible }
+        if !otherOpen { NSApp.setActivationPolicy(.accessory) }
+    }
+}
