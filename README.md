@@ -1,6 +1,13 @@
-<h1 align="center">
-  <img src="docs/logo.gif" alt="Pulse: Feel the heartbeat of your Mac. Lightweight. Real-time. Native." width="280">
-</h1>
+<p align="center">
+  <img src="docs/icon.png" alt="Pulse app icon" width="160">
+</p>
+
+<h1 align="center">Pulse</h1>
+
+<p align="center">
+  <b>Feel the heartbeat of your Mac.</b><br>
+  Lightweight. Real-time. Native.
+</p>
 
 A small, open-source performance monitor for Apple Silicon Macs. It lives in the menu bar.
 
