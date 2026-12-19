@@ -163,9 +163,13 @@ struct Presenter {
     /// History for a reading, plus the range to draw it in.
     func series(_ r: Reading, _ h: History, count: Int = 60) -> (values: [Double], range: ClosedRange<Double>?) {
         func sum(_ a: RingBuffer, _ b: RingBuffer) -> [Double] {
-            let x = a.suffix(count), y = b.suffix(count)
+            let x: [Double] = a.suffix(count), y: [Double] = b.suffix(count)
             let n = min(x.count, y.count)
-            return (0..<n).map { x[x.count - n + $0] + y[y.count - n + $0] }
+            let xs = x.suffix(n), ys = y.suffix(n)
+            var out: [Double] = []
+            out.reserveCapacity(n)
+            for (p, q) in zip(xs, ys) { out.append(p + q) }
+            return out
         }
         switch r {
         case .cpu: return (h.cpu.suffix(count), 0...100)

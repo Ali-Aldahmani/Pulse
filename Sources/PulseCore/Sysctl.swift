@@ -11,7 +11,7 @@ enum Sysctl {
 
     static func get<T>(_ name: String, _ value: inout T) -> Bool {
         var size = MemoryLayout<T>.size
-        return sysctlbyname(name, &value, &size, nil, 0) == 0
+        return withUnsafeMutableBytes(of: &value) { sysctlbyname(name, $0.baseAddress, &size, nil, 0) } == 0
     }
 }
 
